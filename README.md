@@ -1,90 +1,60 @@
-# Credit Risk Prediction — End-to-End ML Pipeline
+# Prédiction du Risque de Crédit — Pipeline ML
 
-An end-to-end machine learning pipeline for predicting loan default risk (`loan_status`) using domain-driven data cleaning, financial feature engineering, and a Stratified 5-Fold blended ensemble of **LightGBM** and **XGBoost**.
+Projet de Machine Learning de bout en bout pour prédire le risque de défaut de paiement (`loan_status`) à partir de données financières, avec **LightGBM** et **XGBoost**.
 
-## Project Structure
+## Structure du projet
 
 ```text
-├── configs/
-│   └── config.yaml                  # Pipeline hyperparameters, thresholds, and paths
 ├── data/
-│   ├── raw/                         # Place raw credit_risk_dataset.csv here (gitignored)
-│   └── processed/                   # Cleaned & feature-engineered datasets (gitignored)
-├── models/                          # Saved fold models (gitignored)
+│   ├── raw/                         # Placer le fichier brut credit_risk_dataset.csv ici
+│   └── processed/                   # Données nettoyées et encodées générées automatiquement
+├── models/                          # Dossier prévu pour les modèles sauvegardés
 ├── notebooks/
-│   └── Credit_Risk_Model_End_To_End.ipynb  # Exploratory & prototyping notebook
-├── reports/
-│   └── figures/                     # Generated plots and visual reports
-├── scripts/
-│   ├── clean_data.py                # CLI script for data cleaning & feature generation
-│   └── train_model.py               # CLI script for CV training & OOF evaluation
+│   └── Credit_Risk_Model_End_To_End.ipynb  # Notebook exploratoire complet
 ├── src/
-│   └── credit_risk/
-│       ├── config.py                # Typed YAML configuration loader
-│       ├── pipeline.py              # End-to-end orchestration
-│       ├── data/
-│       │   ├── load.py              # Dataset I/O helpers
-│       │   └── clean.py             # Deduplication, missing flags, median imputation, outliers
-│       ├── features/
-│       │   └── engineering.py       # Financial ratios & One-Hot Encoding
-│       └── models/
-│           ├── evaluate.py          # Ensemble blending, ROC-AUC & classification report
-│           └── train.py             # Stratified K-Fold LightGBM & XGBoost training
-├── tests/                           # Unit tests (unittest / pytest compatible)
-├── pyproject.toml
-├── requirements.txt
+│   ├── config.py                    # Paramètres simples (chemins, colonnes, seuils)
+│   ├── data_cleaning.py             # Nettoyage des données (doublons, NaN, valeurs aberrantes)
+│   ├── feature_engineering.py       # Création de ratios financiers et encodage One-Hot
+│   └── train_model.py               # Validation croisée 5-Fold (LightGBM + XGBoost) et blending
+├── tests/
+│   └── test_pipeline.py             # Tests unitaires simples
+├── main.py                          # Script principal pour lancer tout le pipeline
+├── requirements.txt                 # Bibliothèques Python nécessaires
 └── README.md
 ```
 
-## Pipeline Overview
+## Étapes du pipeline
 
-### 1. Data Cleaning (`credit_risk.data.clean`)
-- **Schema validation**: Ensures core numeric columns (`person_age`, `person_income`, `loan_amnt`, `person_emp_length`) are present.
-- **Deduplication**: Removes exact duplicate records.
-- **Missing Value Handling**: Creates binary missingness indicator flags (`<col>_is_missing`) for `loan_int_rate` and `person_emp_length` before imputing with the median.
-- **Outlier Filtering**: Removes physically impossible values (`person_age > 100` or `< 18`, `person_emp_length > 60` or `< 0`).
+1. **Nettoyage des données (`src/data_cleaning.py`)**
+   - Suppression des doublons.
+   - Ajout d'indicateurs de valeurs manquantes (`*_is_missing`) et imputation par la médiane pour `loan_int_rate` et `person_emp_length`.
+   - Suppression des valeurs physiquement impossibles (`person_age > 100` et `person_emp_length > 60`).
+2. **Feature Engineering (`src/feature_engineering.py`)**
+   - `solvency_score = person_income / (loan_amnt + 1)`
+   - `age_to_emp_ratio = person_emp_length / person_age`
+   - Encodage One-Hot (`pd.get_dummies`) des variables catégorielles.
+3. **Modélisation (`src/train_model.py`)**
+   - Validation croisée stratifiée à 5 folds (`StratifiedKFold`).
+   - Entraînement de **LightGBM** (`is_unbalance=True`) et **XGBoost** (`scale_pos_weight`).
+   - Combinaison des deux modèles par moyenne pondérée (50 % / 50 %) évaluée avec le **ROC-AUC**.
 
-### 2. Feature Engineering (`credit_risk.features.engineering`)
-- `solvency_score`: `person_income / (loan_amnt + 1)`
-- `age_to_emp_ratio`: `person_emp_length / person_age`
-- **One-Hot Encoding** (`drop_first=True`) on `person_home_ownership`, `loan_intent`, `loan_grade`, and `cb_person_default_on_file`.
+## Installation et utilisation
 
-### 3. Modeling & Evaluation (`credit_risk.models`)
-- **Validation**: 5-Fold `StratifiedKFold` (`random_state=42`) to preserve default class ratios across folds.
-- **Imbalance Handling**: `is_unbalance=True` in LightGBM and dynamic `scale_pos_weight` in XGBoost.
-- **Ensembling**: Weighted out-of-fold probability blending (0.5 LightGBM + 0.5 XGBoost) evaluated with **ROC-AUC** and business threshold classification reports (default threshold `0.5`, manual underwriter review threshold `0.6`).
-
-## Getting Started
-
-### Installation
+1. Installer les dépendances :
 
 ```bash
-python -m venv .venv
-# On Windows:
-.venv\Scripts\activate
-# On macOS/Linux:
-source .venv/bin/activate
-
 pip install -r requirements.txt
-pip install -e .
 ```
 
-### Usage
+2. Placer le fichier `credit_risk_dataset.csv` dans `data/raw/`.
 
-1. Place `credit_risk_dataset.csv` inside `data/raw/`.
-2. Run data cleaning and feature generation:
+3. Lancer le pipeline complet :
 
 ```bash
-python scripts/clean_data.py --config configs/config.yaml
+python main.py
 ```
 
-3. Train the Stratified 5-Fold ensemble and view OOF metrics:
-
-```bash
-python scripts/train_model.py --config configs/config.yaml
-```
-
-## Running Tests
+## Lancer les tests
 
 ```bash
 python -m unittest discover -s tests -v
